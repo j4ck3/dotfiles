@@ -69,7 +69,7 @@
           { "keys": "Super V", "desc": "Handy dictation — toggle record / transcribe" },
           { "keys": "Esc", "desc": "Cancel Handy recording or transcription" },
           { "keys": "Super Shift V", "desc": "OCR region → clipboard" },
-          { "keys": "Super Alt V", "desc": "Read clipboard aloud (Piper TTS)" }
+          { "keys": "Super Alt V", "desc": "Read selected or copied text aloud (Piper TTS)" }
         ]
       },
       {

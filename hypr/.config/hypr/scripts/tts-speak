@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Text-to-Speech: Read clipboard text aloud using Piper TTS
+# Text-to-Speech: Read selected (or copied) text aloud using Piper TTS
 #
 
 set -euo pipefail
@@ -13,10 +13,13 @@ readonly LOG_FILE="/tmp/tts.log"
 
 # Voice: ~/.local/share/piper-voices/*.onnx — https://rhasspy.github.io/piper-samples/
 # If Piper is missing: create VENV_PATH, pip install piper-tts, add matching .onnx + .onnx.json beside VOICE.
-readonly VOICE="$HOME/.local/share/piper-voices/en_US-lessac-medium.onnx"
+readonly VOICE="$HOME/.local/share/piper-voices/en_US-ryan-high.onnx"
 
 # Playback speed (1.0 = normal, 1.5 = faster)
-readonly SPEED="1.3"
+readonly SPEED="1.5"
+
+# Voice volume in percent (100 = full, lower = quieter). Only affects TTS playback.
+readonly VOLUME="60"
 
 # --- Functions ---
 log() {
@@ -35,12 +38,16 @@ command -v wl-paste >/dev/null 2>&1 || { notify-send -u critical "TTS Error" "wl
 
 : > "$LOG_FILE"
 
-# --- Get text from clipboard ---
-TEXT=$(wl-paste --no-newline 2>/dev/null) || TEXT=""
+# --- Get text: highlighted selection first, then clipboard ---
+# Highlighting text sets the Wayland primary selection, not the clipboard.
+TEXT=$(timeout 2 wl-paste --primary --no-newline 2>/dev/null) || TEXT=""
+if [[ -z "${TEXT//[[:space:]]/}" ]]; then
+    TEXT=$(timeout 2 wl-paste --no-newline 2>/dev/null) || TEXT=""
+fi
 
-if [[ -z "$TEXT" ]]; then
-    notify-send -t 2000 "TTS" "Clipboard is empty"
-    log "Clipboard empty"
+if [[ -z "${TEXT//[[:space:]]/}" ]]; then
+    notify-send -t 2000 "TTS" "No selected or copied text"
+    log "Selection and clipboard empty"
     exit 0
 fi
 
@@ -61,7 +68,7 @@ if [[ ! -s "$AUDIO_FILE" ]]; then
 fi
 
 # Play with speed adjustment
-mpv --no-terminal --speed="$SPEED" "$AUDIO_FILE" 2>>"$LOG_FILE"
+mpv --no-terminal --speed="$SPEED" --volume="$VOLUME" "$AUDIO_FILE" 2>>"$LOG_FILE"
 
 log "Playback complete"
 exit 0
