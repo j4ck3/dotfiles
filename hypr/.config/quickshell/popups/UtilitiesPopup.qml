@@ -22,6 +22,7 @@ PanelWindow {
     property bool otpOk: false
     property bool otpWatching: false
     property string otpCode: ""
+    property string otpKind: "code"
     property string otpError: ""
     property int otpArmedLeft: 0
     property bool otpHasChip: false
@@ -82,14 +83,14 @@ PanelWindow {
         if (root.otpError.length && !root.otpWatching) return root.otpError
         if (root.otpWatching)
             return "Watching · 2s" + (root.otpArmedLeft > 0 ? " · " + root.otpArmedLeft + "s" : "")
-        if (root.otpHasChip && root.otpCode.length) return "Last: " + root.otpCode
+        if (root.otpHasChip && root.otpCode.length) return "Last: " + (root.otpKind === "link" ? "sign-in link" : root.otpCode)
         return "Idle"
     }
 
     Process {
         id: otpStatusProc
         command: [Globals.scriptsDir + "/otp-watch.sh", "status"]
-        stdout: StdioCollector { onStreamFinished: { try { const d = JSON.parse(text.trim()); root.otpOk = d.ok !== false; root.otpWatching = !!d.watching || d.mode === "armed"; root.otpCode = d.code || ""; root.otpError = d.error || ""; root.otpArmedLeft = d.armed_left ?? 0; root.otpHasChip = !!d.has_chip } catch (e) {} } }
+        stdout: StdioCollector { onStreamFinished: { try { const d = JSON.parse(text.trim()); root.otpOk = d.ok !== false; root.otpWatching = !!d.watching || d.mode === "armed"; root.otpCode = d.code || ""; root.otpKind = d.kind || "code"; root.otpError = d.error || ""; root.otpArmedLeft = d.armed_left ?? 0; root.otpHasChip = !!d.has_chip } catch (e) {} } }
     }
     Process {
         id: netbirdStatusProc

@@ -31,10 +31,13 @@ frm = (st.get("from") or "").strip()
 mode = st.get("mode") or "idle"
 err = (st.get("error") or "").strip()
 
+kind = st.get("kind") or "code"
+
 if code and expires > now:
-    tip = f"OTP from {frm} — click to copy" if frm else "OTP — click to copy"
+    what = "Sign-in link" if kind == "link" else "OTP"
+    tip = f"{what} from {frm} — click to copy" if frm else f"{what} — click to copy"
     # Escape for JSON string (JsonScript wants \\n in the JSON text field).
-    text = f"OTP\\n{code}"
+    text = "OTP\\nlink" if kind == "link" else f"OTP\\n{code}"
     print(
         '{"text":"%s","tooltip":"%s","class":"active"}'
         % (text, tip.replace("\\", "\\\\").replace('"', '\\"'))

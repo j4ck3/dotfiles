@@ -3,7 +3,8 @@
 
 Default: IMAP + Thunderbird public OAuth client (no Azure portal / no paid sub).
 Idle until armed (PowerMenu). Armed → poll inbox every 2s → OTP → wl-copy +
-notify-send → idle.
+notify-send → idle. Mail with no code but a sign-in button (magic link, e.g.
+Claude) copies the link instead.
 
 Config + tokens: ~/.config/qs-otp/ (never in repo). See otp-watch.README.
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import email as email_lib
+import html as html_lib
 import imaplib
 import json
 import os
@@ -24,6 +26,7 @@ from datetime import datetime, timezone
 from email.header import decode_header, make_header
 from email.utils import parseaddr, parsedate_to_datetime
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 try:
     import httpx
@@ -76,6 +79,25 @@ BAD_CODE_RE = re.compile(
     r"^(?:19\d{2}|20[0-3]\d|1000|0000|1234|123456|111111|000000)$"
 )
 
+# Magic-link fallback: only when the mail talks about signing in / verifying.
+LINK_HINT_RE = re.compile(
+    r"(?:sign[-\s]?in|log[-\s]?in|login|magic[-\s]?link|secure\s+link|"
+    r"verify\s+(?:your\s+)?(?:email|account)|confirm\s+(?:your\s+)?(?:email|account)|"
+    r"logga\s+in|inloggning|bekr[aä]fta)",
+    re.I,
+)
+# Button labels that mean "this is the sign-in link".
+LINK_TEXT_RE = re.compile(
+    r"^\s*(?:sign[-\s]?in|log[-\s]?in|login|log\s+me\s+in|continue(?:\s+to\s+\w+)?|"
+    r"verify(?:\s+\w+){0,2}|confirm(?:\s+\w+){0,2}|logga\s+in|bekr[aä]fta(?:\s+\w+)?|"
+    r"forts[aä]tt)\s*[!.→>]*\s*$",
+    re.I,
+)
+LINK_URL_RE = re.compile(r"(?:magic[-_]?link|sign[-_]?in|log[-_]?in|verify|confirm|auth|token=)", re.I)
+LINK_BAD_RE = re.compile(r"(?:unsubscribe|opt-?out|preferences|privacy|support|help|terms)", re.I)
+ANCHOR_RE = re.compile(r"""(?is)<a\b[^>]*?href\s*=\s*(["'])(.*?)\1[^>]*>(.*?)</a>""")
+TEXT_URL_RE = re.compile(r"https://[^\s<>\"')\]]+")
+
 
 def _now() -> float:
     return time.time()
@@ -102,6 +124,7 @@ def default_state() -> dict:
     return {
         "mode": "idle",
         "armed_at": 0,
+        "kind": "code",
         "code": "",
         "from": "",
         "subject": "",
@@ -237,6 +260,47 @@ def strip_html(html: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def unwrap_url(url: str) -> str:
+    """Decode entities and strip Outlook Safe Links wrapping."""
+    url = html_lib.unescape(url.strip())
+    p = urlparse(url)
+    if (p.hostname or "").endswith("safelinks.protection.outlook.com"):
+        inner = parse_qs(p.query).get("url")
+        if inner:
+            return inner[0]
+    return url
+
+
+def _link_ok(url: str) -> bool:
+    return url.lower().startswith("https://") and not LINK_BAD_RE.search(urlparse(url).path)
+
+
+def extract_signin_link(subject: str, text: str, html_body: str) -> str | None:
+    # Sign-in mails say so up front; newsletters bury "sign in" deep in the body.
+    if not LINK_HINT_RE.search(f"{subject}\n{(text or '')[:300]}"):
+        return None
+    fallback = None
+    for _q, href, inner in ANCHOR_RE.findall(html_body or ""):
+        url = unwrap_url(href)
+        if not _link_ok(url):
+            continue
+        label = strip_html(inner)
+        if LINK_BAD_RE.search(label):
+            continue
+        if LINK_TEXT_RE.match(label):
+            return url
+        if fallback is None and LINK_URL_RE.search(url):
+            fallback = url
+    if fallback or html_body:
+        return fallback
+    # Plain-text mail: first https URL that looks like a sign-in link.
+    for url in TEXT_URL_RE.findall(text or ""):
+        url = unwrap_url(url)
+        if _link_ok(url) and LINK_URL_RE.search(url):
+            return url
+    return None
+
+
 def extract_otp(subject: str, preview: str, body: str = "") -> str | None:
     blob = "\n".join(x for x in (subject, preview, body) if x)
     if not blob.strip():
@@ -308,6 +372,18 @@ def msg_body_text(msg: email_lib.message.Message) -> str:
     return "\n".join(parts)
 
 
+def msg_html(msg: email_lib.message.Message) -> str:
+    for part in msg.walk():
+        if part.get_content_type() == "text/html":
+            try:
+                return part.get_payload(decode=True).decode(  # type: ignore[union-attr]
+                    part.get_content_charset() or "utf-8", errors="replace"
+                )
+            except Exception:
+                return ""
+    return ""
+
+
 def wl_copy(code: str) -> None:
     try:
         subprocess.run(["wl-copy", "--", code], check=False, timeout=5)
@@ -315,11 +391,13 @@ def wl_copy(code: str) -> None:
         pass
 
 
-def notify(code: str, frm: str) -> None:
-    body = f"{code} · {frm}" if frm else code
+def notify(code: str, frm: str, kind: str = "code") -> None:
+    shown = "copied to clipboard" if kind == "link" else code
+    body = f"{shown} · {frm}" if frm else shown
+    title = "Sign-in link" if kind == "link" else "OTP"
     try:
         subprocess.run(
-            ["notify-send", "-a", "qs-otp", "-u", "normal", "OTP", body],
+            ["notify-send", "-a", "qs-otp", "-u", "normal", title, body],
             check=False,
             timeout=5,
         )
@@ -327,10 +405,11 @@ def notify(code: str, frm: str) -> None:
         pass
 
 
-def on_hit(code: str, frm: str, subject: str) -> None:
+def on_hit(code: str, frm: str, subject: str, kind: str = "code") -> None:
     now = _now()
     update_state(
         mode="idle",
+        kind=kind,
         code=code,
         **{"from": frm},
         subject=subject,
@@ -340,8 +419,9 @@ def on_hit(code: str, frm: str, subject: str) -> None:
         error="",
     )
     wl_copy(code)
-    notify(code, frm)
-    print(f"otp hit: {code} from {frm}", flush=True)
+    notify(code, frm, kind)
+    shown = urlparse(code).hostname if kind == "link" else code
+    print(f"otp hit ({kind}): {shown} from {frm}", flush=True)
 
 
 def imap_connect(cfg: dict, token: str) -> imaplib.IMAP4_SSL:
@@ -375,8 +455,9 @@ def imap_close(imap: imaplib.IMAP4_SSL | None) -> None:
 
 def scan_imap(imap: imaplib.IMAP4_SSL, armed_at: float) -> bool:
     cutoff = armed_at - LOOKBACK_S
-    # Outlook commonly exposes Junk; Spam is used by some IMAP providers.
-    for folder in ("INBOX", "Junk", "Spam"):
+    # Outlook exposes Junk. Do not probe folders that may not exist (e.g. Spam):
+    # Outlook drops the session with EOF after ~10 failed EXAMINE commands.
+    for folder in ("INBOX", "Junk"):
         typ, _ = imap.select(folder, readonly=True)
         if typ != "OK":
             continue
@@ -411,6 +492,10 @@ def scan_imap(imap: imaplib.IMAP4_SSL, armed_at: float) -> bool:
             code = extract_otp(subject, body[:500], body)
             if code:
                 on_hit(code, frm, subject)
+                return True
+            link = extract_signin_link(subject, body, msg_html(msg))
+            if link:
+                on_hit(link, frm, subject, kind="link")
                 return True
     return False
 
@@ -447,7 +532,9 @@ def scan_graph(token: str, armed_at: float) -> bool:
             preview = msg.get("bodyPreview") or ""
             body_obj = msg.get("body") or {}
             raw_body = body_obj.get("content") or ""
+            html_body = ""
             if (body_obj.get("contentType") or "").lower() == "html":
+                html_body = raw_body
                 raw_body = strip_html(raw_body)
             fr = (msg.get("from") or {}).get("emailAddress") or {}
             name = (fr.get("name") or "").strip()
@@ -456,6 +543,10 @@ def scan_graph(token: str, armed_at: float) -> bool:
             code = extract_otp(subject, preview, raw_body)
             if code:
                 on_hit(code, frm, subject)
+                return True
+            link = extract_signin_link(subject, raw_body, html_body)
+            if link:
+                on_hit(link, frm, subject, kind="link")
                 return True
     return False
 
