@@ -174,3 +174,4 @@ export PATH="$PATH:/home/jacke/.lmstudio/bin"
 
 # strix
 export PATH=/home/jacke/.strix/bin:$PATH
+export PATH="$HOME/.npm-global/bin:$PATH"

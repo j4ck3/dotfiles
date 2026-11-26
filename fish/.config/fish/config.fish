@@ -25,3 +25,4 @@ end
 # Disable the CachyOS fastfetch greeting on every new shell.
 function fish_greeting
 end
+fish_add_path -g $HOME/.npm-global/bin
