@@ -2,12 +2,14 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
-EXTENSION_DIR="$(cd -- "$SCRIPT_DIR/../share/helium-no-history" && pwd)"
+SHARE_DIR="$(cd -- "$SCRIPT_DIR/../share" && pwd)"
+# Chromium keeps only the last --load-extension, so list every unpacked extension here.
+EXTENSIONS="$SHARE_DIR/helium-no-history,$SHARE_DIR/helium-no-beforeunload"
 DATA_DIR="${HELIUM_WEBAPP_DATA_DIR:-$HOME/.config/net.imput.helium-webapps}"
 
 exec "$SCRIPT_DIR/helium-browser" \
   --user-data-dir="$DATA_DIR" \
-  --load-extension="$EXTENSION_DIR" \
+  --load-extension="$EXTENSIONS" \
   --disable-sync \
   --no-first-run \
   --no-default-browser-check \

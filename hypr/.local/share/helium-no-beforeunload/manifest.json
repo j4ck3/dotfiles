@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Helium: No Leave-Page Prompt",
+  "version": "1.0.0",
+  "description": "Blocks beforeunload handlers so reloads and navigations never show the 'Reload site?' dialog.",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["no-beforeunload.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_origin_as_fallback": true,
+      "world": "MAIN"
+    }
+  ]
+}
