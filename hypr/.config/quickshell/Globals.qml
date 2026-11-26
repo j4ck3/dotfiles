@@ -19,13 +19,14 @@ Singleton {
     property bool clipboardOpen: false
     property bool dashboardOpen: false
     property bool towerOpen: false
+    property bool clockOpen: false
     property bool mouseOpen: false
     // Handy center overlay — independent of closeAll() so launcher won't kill REC UI
     property bool dictationOpen: false
     // Any popup docked to the bar is open: keeps an auto-hidden bar revealed
     // while the pointer is on the popup card instead of the bar.
     readonly property bool barPopupOpen: volumeOpen || displayOpen || mediaOpen
-        || powerOpen || utilitiesOpen || towerOpen || mouseOpen
+        || powerOpen || utilitiesOpen || towerOpen || clockOpen || mouseOpen
     property string dictationPhase: "" // "rec" | "tx" | ""
     property var waveLevels: Array(48).fill(0.06)
     property real waveGain: 0.15
@@ -49,6 +50,7 @@ Singleton {
     property bool utilitiesHover: false
     property bool mediaHover: false
     property bool towerHover: false
+    property bool clockHover: false
     property bool mouseHover: false
 
     // Bar → popup: distance from screen right to center card under trigger.
@@ -60,6 +62,8 @@ Singleton {
     property int powerPopupRightMargin: 16
     property int utilitiesPopupRightMargin: 210
     property int towerPopupRightMargin: 210
+    property int clockPopupRightMargin: 210
+    property int clockPopupTopMargin: Theme.widgetTopGap
     // Mouse popup: vertical bar docks beside the trigger (card centered on
     // mousePopupAnchorY); top bar centers the card under it (right margin).
     property int mousePopupAnchorY: 0
@@ -137,6 +141,15 @@ Singleton {
     }
 
     Timer {
+        id: clockCloseTimer
+        interval: Theme.barVertical ? 220 : 80
+        onTriggered: {
+            if (!root.clockHover)
+                root.clockOpen = false
+        }
+    }
+
+    Timer {
         id: mouseCloseTimer
         interval: Theme.barVertical ? 220 : 80
         onTriggered: {
@@ -163,6 +176,8 @@ Singleton {
             dashboardOpen = false
         if (except !== "tower")
             towerOpen = false
+        if (except !== "clock")
+            clockOpen = false
         if (except !== "mouse")
             mouseOpen = false
         if (except !== "volume") {
@@ -190,6 +205,10 @@ Singleton {
         if (except !== "tower") {
             towerHover = false
             towerCloseTimer.stop()
+        }
+        if (except !== "clock") {
+            clockHover = false
+            clockCloseTimer.stop()
         }
         if (except !== "mouse") {
             mouseHover = false
@@ -309,6 +328,20 @@ Singleton {
         }
     }
 
+    function setClockHover(inside: bool): void {
+        clockHover = inside
+        if (inside) {
+            clockCloseTimer.stop()
+            if (!clockOpen) {
+                playHoverSound()
+                closeOthers("clock")
+                clockOpen = true
+            }
+        } else {
+            clockCloseTimer.restart()
+        }
+    }
+
     function setMouseHover(inside: bool): void {
         mouseHover = inside
         if (inside) {
@@ -355,6 +388,7 @@ Singleton {
         clipboardOpen = false
         dashboardOpen = false
         towerOpen = false
+        clockOpen = false
         mouseOpen = false
         volumeHover = false
         displayBarHover = false
@@ -364,6 +398,7 @@ Singleton {
         utilitiesHover = false
         mediaHover = false
         towerHover = false
+        clockHover = false
         mouseHover = false
         volumeCloseTimer.stop()
         displayCloseTimer.stop()
@@ -371,6 +406,7 @@ Singleton {
         utilitiesCloseTimer.stop()
         mediaCloseTimer.stop()
         towerCloseTimer.stop()
+        clockCloseTimer.stop()
         mouseCloseTimer.stop()
     }
 
@@ -389,6 +425,13 @@ Singleton {
             displayPinned = true
             displayOpen = true
         }
+    }
+
+    function toggleClock(): void {
+        cancelSuperTap()
+        const next = !clockOpen
+        closeAll()
+        clockOpen = next
     }
 
     function toggleMedia(): void {
@@ -451,6 +494,23 @@ Singleton {
         const next = !dashboardOpen
         closeAll()
         dashboardOpen = next
+    }
+
+    // Tower RAM notification: fire once when RAM reaches 80%, re-arm below 75%.
+    // Lives in the singleton so multiple bars (one per screen) notify only once.
+    property bool towerRamNotified: false
+
+    function reportTowerRam(pct: int, used: string, total: string): void {
+        if (pct >= 80 && !towerRamNotified) {
+            towerRamNotified = true
+            Quickshell.execDetached([
+                "notify-send", "-u", "critical", "-a", "Tower",
+                "Tower RAM at " + pct + "%",
+                used + " / " + total + " G used"
+            ])
+        } else if (pct < 75 && towerRamNotified) {
+            towerRamNotified = false
+        }
     }
 
     function toggleTower(): void {

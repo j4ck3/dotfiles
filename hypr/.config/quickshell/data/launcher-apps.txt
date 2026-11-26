@@ -18,6 +18,7 @@ localsend
 # Development
 com.mitchellh.ghostty
 dev.zed.Zed
+com.anthropic.Claude
 com.microsoft.VSCode
 nvim
 vim

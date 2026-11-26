@@ -136,9 +136,21 @@ Item {
                 spacing: 6
 
             Pill {
+                id: clockPill
                 Layout.alignment: Qt.AlignVCenter
                 pillColor: "transparent"
                 hoverLift: false
+
+                // Hover: world clocks + AI API load popup under the clock.
+                HoverHandler {
+                    onHoveredChanged: {
+                        if (hovered) {
+                            Globals.clockPopupTopMargin = Theme.widgetTopGap
+                            Globals.clockPopupRightMargin = root.popupMarginUnder(clockPill, 340)
+                        }
+                        Globals.setClockHover(hovered)
+                    }
+                }
 
                 BarText {
                     id: clockLabel
@@ -636,11 +648,12 @@ Item {
                                 color: Theme.inkMuted
                                 font.pixelSize: 10
                                 horizontalAlignment: Text.AlignRight
-                                text: Math.round(
+                                textFormat: Text.RichText
+                                text: Theme.smallPercent(Math.round(
                                     mediaVolSlider.pressed
                                         ? mediaVolSlider.value
                                         : mediaPill.spotifyUiVol
-                                ) + "%"
+                                ) + "%")
                             }
                         }
                     }
@@ -955,7 +968,9 @@ Item {
                                     const d = JSON.parse(t)
                                     towerBar.value = d.ok && typeof d.ram_pct === "number" ? (d.ram_pct + "%") : "--"
                                     towerBar.tooltip = d.tooltip || "tower status"
-                                    towerBar.alert = !!d.ok && typeof d.ram_pct === "number" && d.ram_pct > 90
+                                    towerBar.alert = !!d.ok && ((typeof d.ram_pct === "number" && d.ram_pct >= 80) || (d.alarms_warn || 0) + (d.alarms_crit || 0) > 0)
+                                    if (d.ok && typeof d.ram_pct === "number")
+                                        Globals.reportTowerRam(d.ram_pct, d.ram_used_g, d.ram_total_g)
                                 } catch (e) {
                                     towerBar.value = "--"
                                     towerBar.tooltip = "tower parse error"

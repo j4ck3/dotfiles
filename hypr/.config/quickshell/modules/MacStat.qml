@@ -64,7 +64,8 @@ Item {
         Text {
             id: valueText
             anchors.horizontalCenter: root.centerText ? parent.horizontalCenter : undefined
-            text: root.value
+            text: Theme.smallPercent(root.value)
+            textFormat: Text.RichText
             color: root.alert ? "#ff4d4d"
                  : root.muted ? Theme.inkMuted
                  : Theme.ink

@@ -150,6 +150,18 @@ Item {
                 clockTime.text = pad(d.getHours()) + ":" + pad(d.getMinutes())
             }
         }
+
+        // Hover: world clocks + AI API load popup, docked beside the clock.
+        HoverHandler {
+            onHoveredChanged: {
+                if (hovered) {
+                    Globals.clockPopupRightMargin = Theme.widgetTopGap
+                    const centerY = clockCol.mapToItem(root, 0, clockCol.height / 2).y
+                    Globals.clockPopupTopMargin = Math.max(Theme.widgetTopGap, Math.round(centerY - 230))
+                }
+                Globals.setClockHover(hovered)
+            }
+        }
     }
 
     // Media hangs under clock
@@ -408,9 +420,10 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             color: Theme.inkMuted
             font.pixelSize: 10
-            text: Math.round(
+            textFormat: Text.RichText
+            text: Theme.smallPercent(Math.round(
                 mediaVolSlider.pressed ? mediaVolSlider.value : mediaCol.spotifyUiVol
-            ) + "%"
+            ) + "%")
         }
     }
 
@@ -631,7 +644,9 @@ Item {
                                     const d = JSON.parse(t)
                                     towerBar.value = d.ok && typeof d.ram_pct === "number" ? (d.ram_pct + "%") : "--"
                                     towerBar.tooltip = d.tooltip || "tower status"
-                                    towerBar.alert = !!d.ok && typeof d.ram_pct === "number" && d.ram_pct > 90
+                                    towerBar.alert = !!d.ok && ((typeof d.ram_pct === "number" && d.ram_pct >= 80) || (d.alarms_warn || 0) + (d.alarms_crit || 0) > 0)
+                                    if (d.ok && typeof d.ram_pct === "number")
+                                        Globals.reportTowerRam(d.ram_pct, d.ram_used_g, d.ram_total_g)
                                 } catch (e) {
                                     towerBar.value = "--"
                                     towerBar.tooltip = "tower parse error"

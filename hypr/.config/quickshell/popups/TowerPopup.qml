@@ -251,7 +251,7 @@ PanelWindow {
                             text: root.info.ok
                                 ? (root.info.ram_used_g + " / " + root.info.ram_total_g + " G · " + root.info.ram_pct + "%")
                                 : "--"
-                            color: (root.info.ram_pct || 0) > 90 ? Theme.alert : Theme.popupText
+                            color: (root.info.ram_pct || 0) >= 80 ? Theme.alert : Theme.popupText
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             font.weight: Font.Medium

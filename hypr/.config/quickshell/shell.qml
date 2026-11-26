@@ -186,6 +186,10 @@ ShellRoot {
         screen: Globals.focusedScreen()
     }
 
+    ClockPopup {
+        screen: Globals.focusedScreen()
+    }
+
     MousePopup {
         screen: Globals.focusedScreen()
     }
@@ -209,6 +213,7 @@ ShellRoot {
         function toggleClipboard(): void { Globals.toggleClipboard() }
         function toggleDashboard(): void { Globals.toggleDashboard() }
         function toggleTower(): void { Globals.toggleTower() }
+        function toggleClock(): void { Globals.toggleClock() }
         function cancelDictation(): void { Globals.cancelDictation() }
         function closeAll(): void { Globals.closeAll() }
         function lock(): void { Globals.lockSession() }

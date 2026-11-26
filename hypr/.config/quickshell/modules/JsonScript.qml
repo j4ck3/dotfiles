@@ -174,7 +174,8 @@ Item {
 
         Text {
             id: valueText
-            text: root.value
+            text: Theme.smallPercent(root.value)
+            textFormat: Text.RichText
             color: root.cssClass === "high" ? "#ff4d4d"
                  : root.cssClass === "active" ? Theme.primary
                  : Theme.ink

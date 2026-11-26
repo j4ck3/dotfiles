@@ -91,4 +91,18 @@ Singleton {
     readonly property int animFast: 150
     readonly property int animNormal: 220
     readonly property int animEmphasized: 320
+
+    // Bar metric values: render "%" smaller and muted next to the digits (Text.RichText).
+    readonly property int percentPixelSize: 8
+    function smallPercent(value) {
+        const escaped = String(value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+        const c = inkMuted
+        const muted = "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255) + ","
+            + Math.round(c.b * 255) + "," + c.a.toFixed(2) + ")"
+        return escaped.replace(/%/g, "<span style=\"font-size:" + percentPixelSize
+            + "px; color:" + muted + "\">%</span>")
+    }
 }
