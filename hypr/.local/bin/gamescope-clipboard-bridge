@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Copy the Hyprland clipboard into every nested gamescope X server.
+#
+# Run as: wl-paste --type text --watch gamescope-clipboard-bridge
+#
+# gamescope --backend wayland forwards its own X clipboard to the host
+# (copy in CS2 -> paste on the desktop works), but nothing flows back, so
+# Ctrl+V in the CS2 console pasted nothing. This hook receives each new
+# host clipboard text on stdin and sets it as CLIPBOARD and PRIMARY on each
+# gamescope Xwayland display.
+set -uo pipefail
+
+command -v xclip >/dev/null 2>&1 || exit 0
+
+text=$(cat; printf x)
+text=${text%x}
+[[ -n "$text" ]] || exit 0
+
+# gamescope's Xwayland is the one not started by Hyprland (Hyprland's runs
+# with -wm, gamescope's with -force-xrandr-emulation).
+displays=$(pgrep -a -x Xwayland | awk '/-force-xrandr-emulation/ { print $3 }')
+[[ -n "$displays" ]] || exit 0
+
+for display in $displays; do
+  # Skip when the X side already holds this text. Without this check a copy
+  # made inside the game loops: gamescope pushes it to the host, the host
+  # change triggers this hook, and the hook sets the X selection again.
+  current=$(DISPLAY="$display" timeout 0.5 xclip -o -selection clipboard 2>/dev/null || true)
+  [[ "$current" == "$text" || "$current" == "${text%$'\n'}" ]] && continue
+
+  for selection in clipboard primary; do
+    printf '%s' "$text" | DISPLAY="$display" timeout 2 xclip -selection "$selection" -i >/dev/null 2>&1 &
+  done
+done
+wait

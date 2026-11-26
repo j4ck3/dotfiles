@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Drop-in replacement for `gamescope` in Steam launch options.
+#
+#   game-performance steam-gamescope <gamescope args> -- %command% <game args>
+#
+# Steam starts the launch command with its overlay (gameoverlayrenderer.so) in
+# LD_PRELOAD, so gamescope itself loads the overlay. With the nested Wayland
+# backend that makes frame pacing collapse after roughly 24-30 minutes: heavy
+# stutter that only a game restart clears (gamescope issue #163, "lag bomb").
+# Run gamescope with an empty LD_PRELOAD and LD_LIBRARY_PATH, and hand the
+# original values back to the game so the Steam overlay still works in-game.
+# https://github.com/ValveSoftware/gamescope/issues/163
+set -euo pipefail
+
+gamescope_args=()
+while (($#)) && [[ "$1" != "--" ]]; do
+  gamescope_args+=("$1")
+  shift
+done
+if [[ "${1:-}" != "--" ]] || (($# < 2)); then
+  echo "usage: steam-gamescope <gamescope args> -- <game command>" >&2
+  exit 2
+fi
+shift
+
+game_ld_preload="${LD_PRELOAD:-}"
+game_ld_library_path="${LD_LIBRARY_PATH:-}"
+
+LD_PRELOAD="" LD_LIBRARY_PATH="" exec gamescope "${gamescope_args[@]}" -- \
+  env LD_PRELOAD="$game_ld_preload" LD_LIBRARY_PATH="$game_ld_library_path" "$@"

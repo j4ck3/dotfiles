@@ -36,6 +36,7 @@ ly
 # Screenshots
 grim
 slurp
+xclip
 wl-clipboard
 satty
 

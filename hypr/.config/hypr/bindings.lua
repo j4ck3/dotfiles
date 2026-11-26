@@ -58,7 +58,12 @@ bind("SUPER + BackSpace", hl.dsp.exec_cmd("uwsm-app -- /home/jacke/.local/bin/do
 bind("SUPER + SHIFT + ALT + B", hl.dsp.exec_cmd(browser .. " --private"), desc_release("Browser (private)"))
 bind("SUPER + SHIFT + M", hl.dsp.exec_cmd("uwsm-app -- flatpak run com.spotify.Client"), desc_release("Music"))
 bind("SUPER + M", hl.dsp.exec_cmd(scripts .. "/spotify-workspace 15"), desc_release("Spotify (workspace 15)"))
-bind("SUPER + K", hl.dsp.exec_cmd(scripts .. "/dsh-workspace 2"), desc_release("DeepSeek Harness (workspace 2)"))
+-- Main profile (not helium-webapp): it holds the dsh-auth cookie for the DSH host.
+bind(
+  "SUPER + K",
+  hl.dsp.exec_cmd(scripts .. "/webapp-launch 2 helium helium-browser --new-window https://code.netbird.hjacke.com/"),
+  desc_release("DeepSeek Harness (workspace 2)")
+)
 bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("uwsm-app -- cursor"), desc_release("Editor"))
 bind(
   "SUPER + N",
@@ -80,10 +85,20 @@ bind("CTRL + ALT + DELETE", hl.dsp.exec_cmd(terminal .. " -e btop"), desc("Syste
 bind("SUPER + ALT + U", hl.dsp.exec_cmd(scripts .. "/kbd-unstick"), desc_release("Unstick keyboard"))
 bind("Scroll_Lock", hl.dsp.exec_cmd(scripts .. "/kbd-unstick"), desc("Unstick keyboard"))
 
--- Games: Super+G focuses/cycles; Super+Shift+G moves games → free game ws (>=16)
+-- Games: Super+G opens workspace g; Super+Shift+G moves stray game windows to g
 bind("SUPER + G", hl.dsp.focus({ workspace = "name:g" }), desc_release("Game workspace g"))
 -- dont_inhibit = bypass app keybind inhibitors (NOT ignore_mods — that eats bare G)
-bind("SUPER + SHIFT + G", hl.dsp.exec_cmd(scripts .. "/game-move-active"), desc_release_inhibit("Move games to game workspace"))
+bind("SUPER + SHIFT + G", function()
+  for _, win in ipairs(hl.get_windows()) do
+    local c = win.class or ""
+    if c:match("^cs2$") or c:match("^gamescope") or c:match("^steam_app_") then
+      if win.group then
+        hl.dispatch(hl.dsp.window.move({ out_of_group = true, window = win }))
+      end
+      hl.dispatch(hl.dsp.window.move({ workspace = "name:g", follow = false, window = win }))
+    end
+  end
+end, desc_release_inhibit("Move games to game workspace g"))
 
 -- Window management
 bind("SUPER + W", hl.dsp.exec_cmd(scripts .. "/confirm-close-window"), desc_release("Close window"))

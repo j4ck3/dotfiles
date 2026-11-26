@@ -10,6 +10,10 @@ hl.on("hyprland.start", function()
     "dbus-update-activation-environment --systemd WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP DISPLAY COLOR_SCHEME GTK_THEME GTK2_RC_FILES QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE 2>/dev/null || true"
   )
   hl.exec_cmd("apply-gnome-theme 2>/dev/null || true")
+  -- XWayland runs unscaled (force_zero_scaling). Without Xcursor.size, libXcursor
+  -- falls back to screen height / 48 (45 px on 4K), so X11 apps (Steam) got a
+  -- cursor larger than Wayland's 24 px x 1.5 scale = 36 px.
+  hl.exec_cmd("printf 'Xcursor.theme: Adwaita\\nXcursor.size: 36\\n' | xrdb -merge")
   hl.exec_cmd(scripts .. "/start-keyring")
   hl.exec_cmd(scripts .. "/start-polkit-agent")
 
@@ -17,6 +21,9 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("systemctl --user start quickshell.service")
   hl.exec_cmd("wl-paste --type text --watch cliphist store")
   hl.exec_cmd("wl-paste --type image --watch cliphist store")
+  -- gamescope (CS2) only syncs its clipboard game -> host. Push host text into
+  -- the nested Xwayland so Ctrl+V works in the game. Needs xclip.
+  hl.exec_cmd("wl-paste --type text --watch gamescope-clipboard-bridge")
   -- Boot Helium window opens on the DeepSeek Harness Web GUI (Super+K pulls it to ws 2).
   hl.exec_cmd("helium-browser https://code.netbird.hjacke.com/")
   -- Software brightness + blue-light (hyprctl hyprsunset gamma|temperature)
@@ -43,8 +50,9 @@ hl.on("hyprland.start", function()
   -- Workspace 2 monocle mode - maximize and stack all windows
   hl.exec_cmd(scripts .. "/workspace2-monocle")
 
-  -- Games (steam_app_*/cs2/gamescope) → free workspace >= 16; Super+G focuses them
-  hl.exec_cmd(scripts .. "/game-snap-listener-watchdog")
+  -- Games go to workspace "g" via the window rule in games.lua. The old
+  -- game-snap-listener moved them to ws >= 16 and would fight that rule.
+  -- hl.exec_cmd(scripts .. "/game-snap-listener-watchdog")
 end)
 
 -- Normal app windows open floating in a group before their first frame.
@@ -59,7 +67,9 @@ hl.window_rule({
   name = "default-16-9",
   match = {
     -- Chromium extension popouts (Bitwarden etc.) get their own rule below.
-    class = "negative:^chrome-[a-p]{32}-.*$",
+    -- Games (games.lua) must stay tiled, ungrouped and exclusive fullscreen:
+    -- a floating grouped game window stutters.
+    class = "negative:^(chrome-[a-p]{32}-.*|cs2|gamescope(-wl)?|steam_app_.*)$",
     float = false,
   },
   float = true,
@@ -94,6 +104,16 @@ hl.window_rule({
 hl.window_rule({
   name = "t3code-ws-2",
   match = { class = "^(t3code)$" },
+  workspace = 2,
+})
+
+-- DeepSeek Harness Web GUI → Workspace 2 (must match bindings.lua + webapp-launch)
+hl.window_rule({
+  name = "dsh-ws-2",
+  match = {
+    class = "^(helium)$",
+    title = ".*DeepSeek Harness.*",
+  },
   workspace = 2,
 })
 
@@ -150,11 +170,15 @@ hl.window_rule({
   workspace = 13,
 })
 
--- Steam → Workspace 14
+-- Steam → Workspace 14, silently. A plain `workspace = 14` switched you to ws 14
+-- every time a Steam window mapped (updater, login, main window) during startup.
+-- Super+B (webapp-launch) still switches to ws 14 and focuses Steam explicitly.
 hl.window_rule({
   name = "steam-ws-14",
   match = { class = "^(steam)$" },
-  workspace = 14,
+  workspace = "14 silent",
+  focus_on_activate = false,
+  suppress_event = "activate activatefocus",
 })
 
 -- No catch-all rule for class helium. A rule like "all other helium → workspace 1"

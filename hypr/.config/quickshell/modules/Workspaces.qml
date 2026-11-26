@@ -20,11 +20,19 @@ Item {
         "12": "y",
         "13": "h",
         "14": "b",
-        "15": "m"
+        "15": "m",
+        "g": "g"
     })
-    readonly property var persistent: [1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15]
+    // Numbers are workspace ids; strings are named workspaces ("g" = name:g,
+    // the game workspace from games.lua, whose id Hyprland assigns at runtime).
+    readonly property var persistent: [1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, "g"]
     readonly property int cellW: 26
-    readonly property int activeId: Hyprland.focusedWorkspace?.id ?? 1
+    readonly property var activeKey: {
+        const ws = Hyprland.focusedWorkspace
+        if (!ws)
+            return 1
+        return ws.id > 0 ? ws.id : ws.name
+    }
 
     implicitWidth: root.vertical ? root.cellW : layout.implicitWidth
     implicitHeight: root.vertical ? layout.implicitHeight : Theme.barInnerHeight
@@ -32,32 +40,43 @@ Item {
     Layout.preferredHeight: root.vertical ? implicitHeight : Theme.barInnerHeight
     Layout.fillHeight: false
 
-    function labelFor(id: int): string {
-        const key = String(id)
-        return root.icons[key] !== undefined ? root.icons[key].toUpperCase() : (id <= 9 ? String(id) : "·")
+    function labelFor(key): string {
+        const k = String(key)
+        if (root.icons[k] !== undefined)
+            return root.icons[k].toUpperCase()
+        return (typeof key === "number" && key <= 9) ? k : "·"
     }
 
-    function occupied(id: int): bool {
+    function matches(ws, key): bool {
+        return typeof key === "number" ? ws.id === key : ws.name === key
+    }
+
+    function occupied(key): bool {
         const list = Hyprland.workspaces.values
         for (let i = 0; i < list.length; i++) {
-            if (list[i].id === id)
+            if (root.matches(list[i], key))
                 return true
         }
         return false
     }
 
-    function indexOfId(id: int): int {
+    function indexOfKey(key): int {
         for (let i = 0; i < persistent.length; i++) {
-            if (persistent[i] === id)
+            if (persistent[i] === key)
                 return i
         }
-        return 0
+        return -1
+    }
+
+    function target(key): string {
+        return typeof key === "number" ? String(key) : "\"name:" + key + "\""
     }
 
     // Selected workspace only — Liquid Glass (circle)
     Item {
         id: activeLift
-        readonly property int idx: root.indexOfId(root.activeId)
+        readonly property int idx: Math.max(0, root.indexOfKey(root.activeKey))
+        visible: root.indexOfKey(root.activeKey) >= 0
         width: root.cellW
         height: root.cellW
         x: root.vertical ? layout.x : (layout.x + idx * root.cellW)
@@ -122,11 +141,11 @@ Item {
 
             Item {
                 id: wsItem
-                required property int modelData
+                required property var modelData
                 width: root.cellW
                 height: root.cellW
 
-                readonly property bool active: root.activeId === modelData
+                readonly property bool active: root.activeKey === modelData
                 readonly property bool empty: !root.occupied(modelData)
                 readonly property bool hovered: wsMouse.containsMouse
 
@@ -168,7 +187,7 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: Hyprland.dispatch(
-                        "hl.dsp.focus({ workspace = " + wsItem.modelData + ", on_current_monitor = true })"
+                        "hl.dsp.focus({ workspace = " + root.target(wsItem.modelData) + ", on_current_monitor = true })"
                     )
                 }
             }
